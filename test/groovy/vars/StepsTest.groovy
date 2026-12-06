@@ -85,6 +85,8 @@ class StepsTest extends PipelineTestBase {
         assertTrue(mvn.contains('mvn -B -ntp -U '))           // a transient download failure must not stay cached
         assertTrue(mvn.contains('-s "$MAVEN_SETTINGS"'))
         assertTrue(mvn.contains('-Dmaven.repo.local=/cache/m2/repository'))
+        assertTrue(mvn.contains('-Daether.connector.http.retryHandler.count=5'))     // transient errors are retried
+        assertTrue(mvn.contains('-Daether.connector.http.retryHandler.serviceUnavailable=429,502,503,504'))
         assertTrue(mvn.contains('verify -DskipUTs'))
         def withEnv = callsOf('withEnv')[0].args[0] as List
         assertTrue(withEnv.contains('TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal'))

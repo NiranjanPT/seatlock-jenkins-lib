@@ -17,6 +17,11 @@
  *   again"): Nexus answered "not found" for one jar, and without -U every later build would have failed on it too.
  *   -U re-checks missing artifacts (and snapshots) each build; artifacts already in the cache are not downloaded again.
  *
+ * - HTTP retries (Maven Resolver 1.9.27, transport-http): up to 5 retries instead of 3, and besides 429/503 also 502/504,
+ *   the answers a proxy like Nexus gives while its upstream is unreachable. Retried: I/O errors (connection reset,
+ *   timeout) and those status codes. NOT retried: a 404, which is a final answer. Build #2's failure was such a 404,
+ *   produced by Nexus after a DNS failure; that cause is fixed in Nexus itself (public resolvers, devtools compose).
+ *
  * Maven itself: the image's `mvn`, not `./mvnw`. The wrapper (distributionType=only-script) verifies the SHA-256 of the
  * Maven .zip and needs `unzip` for it; the official Maven images have no unzip, so the wrapper fell back to the
  * .tar.gz and failed its checksum check (build #1). The image already contains Maven, pinned by its tag; a guard
@@ -53,6 +58,8 @@ def call(String goals, Map opts = [:]) {
                       -Dmaven.repo.local=/cache/m2/repository \\
                       -Daether.syncContext.named.factory=file-lock \\
                       -Daether.syncContext.named.nameMapper=file-gav \\
+                      -Daether.connector.http.retryHandler.count=5 \\
+                      -Daether.connector.http.retryHandler.serviceUnavailable=429,502,503,504 \\
                       ${goals}
                 """
             }
