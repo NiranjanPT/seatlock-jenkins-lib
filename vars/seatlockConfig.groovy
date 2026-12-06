@@ -30,6 +30,11 @@ def call() {
             authorEmail : 'ci@seatlock.local',
             pushAttempts: 3,
         ],
+        // The manual prod approval (prodApproval): who may answer and how long a build waits (without an executor)
+        approval: [
+            submitters    : 'niranjan03',
+            timeoutMinutes: 15,
+        ],
         // The dev tools' network (devtools/docker-compose.yml): agents reach nexus:8081 and sonarqube:9000 on it
         network: 'seatlock-devtools',
         // Named volumes for the caches; they survive builds (cleanWs never touches them) and are never pruned
