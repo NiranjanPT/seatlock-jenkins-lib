@@ -13,6 +13,22 @@ def call() {
             sonarScanner: 'sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0',
             // Pinned by digest: after the March 2026 Trivy supply-chain incident a tag alone is not trusted
             trivy       : 'aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb',
+            // gitopsBump edits values-<env>.yaml with it (checked 6 Dec 2026)
+            yq          : 'mikefarah/yq:4.54.3@sha256:7834187596ad56fd5a81436114e0b0b9dd54c91bb43946d1f7145b2be5f9c3d2',
+        ],
+        // The GitOps repository ArgoCD watches; gitopsBump commits the new image tag there (main builds only)
+        gitops: [
+            repo        : 'https://github.com/NiranjanPT/seatlock-gitops.git',
+            branch      : 'main',
+            environment : 'dev',
+            valuesFile  : 'charts/seatlock/values-dev.yaml',
+            tagKey      : '.global.image.tag',
+            // A fine-grained token for seatlock-gitops only (Contents read+write): least privilege, the token that can
+            // change what runs in the cluster cannot touch the application repositories
+            credentials : 'github-gitops-push',
+            authorName  : 'SeatLock CI',
+            authorEmail : 'ci@seatlock.local',
+            pushAttempts: 3,
         ],
         // The dev tools' network (devtools/docker-compose.yml): agents reach nexus:8081 and sonarqube:9000 on it
         network: 'seatlock-devtools',
