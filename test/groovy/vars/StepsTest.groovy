@@ -164,4 +164,64 @@ class StepsTest extends PipelineTestBase {
         assertTrue(mvn.contains(' compile org.sonarsource.scanner.maven:sonar-maven-plugin:sonar '))
         assertTrue(mvn.contains('-Dsonar.projectKey=seatlock-backend '))
     }
+
+    /** retry(n) { body } like Jenkins: runs the body until it succeeds, at most n times, then rethrows */
+    private void jenkinsRetry() {
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body ->
+            for (int i = 1; ; i++) {
+                try {
+                    return body()
+                } catch (Exception e) {
+                    if (i >= n) {
+                        throw e
+                    }
+                }
+            }
+        }
+        helper.registerAllowedMethod('withCredentials', [List, Closure]) { List l, Closure c -> c() }
+        helper.registerAllowedMethod('string', [Map]) { Map m -> m }
+        helper.registerAllowedMethod('sleep', [Map]) { Map m -> null }
+    }
+
+    @Test
+    void dependencyCheckRetriesTheNvdUpdateThenAnalysesWithoutUpdating() {
+        jenkinsRetry()
+        int updates = 0
+        helper.registerAllowedMethod('sh', [Map]) { Map m ->
+            String script = m.script.toString()
+            shell << script
+            if (script.contains('update-only') && ++updates == 1) {
+                throw new Exception('NVD Returned Status Code: 522')   // the first attempt fails, like build #3
+            }
+            return m.returnStdout ? '984\n' : null
+        }
+        runStep('owaspScan')
+
+        List<String> mvn = shell.findAll { it.contains('dependency-check-maven:') }
+        assertEquals(3, mvn.size())                                   // update (failed), update, analysis
+        assertTrue(mvn[0].contains('update-only -DdataDirectory=/cache/dependency-check'))
+        assertTrue(mvn[1].contains('update-only'))
+        assertTrue(mvn[2].contains('aggregate -DdataDirectory=/cache/dependency-check -DautoUpdate=false'))
+        assertEquals(1, callsOf('sleep').size())                      // a pause before the second attempt only
+        assertEquals('ok', binding.getVariable('env').CI_DEPCHECK)
+    }
+
+    @Test
+    void dependencyCheckFailsWithoutAnalysingWhenNvdStaysDown() {
+        jenkinsRetry()
+        helper.registerAllowedMethod('sh', [Map]) { Map m ->
+            String script = m.script.toString()
+            shell << script
+            if (script.contains('update-only')) {
+                throw new Exception('NVD Returned Status Code: 522')
+            }
+            return m.returnStdout ? '984\n' : null
+        }
+
+        assertThrows(Exception) { runStep('owaspScan') }
+        assertEquals(3, shell.findAll { it.contains('update-only') }.size())
+        assertTrue(shell.every { !it.contains('dependency-check-maven:aggregate') })   // never a scan on partial data
+        assertEquals(null, binding.getVariable('env').CI_DEPCHECK)
+        assertEquals('Test stage', binding.getVariable('env').CI_FAILED_STAGE)
+    }
 }

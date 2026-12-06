@@ -74,6 +74,9 @@ private String dependencyCheckLine() {
     if (!fileExists('target/dependency-check-report.json')) {
         return 'not run'
     }
-    return DependencyCheckSummary.line(DependencyCheckSummary.count(readJSON(file: 'target/dependency-check-report.json'))) +
+    // the stage may have failed after writing a report (build #3: NVD update failed, report from a partial database)
+    boolean completed = env.CI_DEPCHECK == 'ok'
+    return DependencyCheckSummary.line(DependencyCheckSummary.count(readJSON(file: 'target/dependency-check-report.json')),
+                                       completed) +
            ' (report: target/dependency-check-report.html in the build artifacts)'
 }

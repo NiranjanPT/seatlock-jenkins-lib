@@ -35,13 +35,13 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 | `frontendBuild()` | Frontend | `npm ci`, lint, format:check, typecheck, Vitest + coverage, build, `npm audit --omit=dev --audit-level=critical`. |
 | `mavenIntegrationTests()` | Backend integration tests | `mvn verify -DskipUTs`: the Testcontainers ITs; JaCoCo appends to the unit tests' data. |
 | `sonarAnalysis(p)` + `qualityGate(p)` | Sonar backend / frontend | Analysis (backend: `compile` + the Maven scanner in one call, so the reactor module `common` resolves; frontend: sonar-scanner CLI), then the gate via the webhook; fails unless `OK`. Non-main branches use throwaway keys. |
-| `owaspScan()` | OWASP Dependency-Check | `aggregate` with the NVD key; fails at CVSS >= 9; HTML/XML/JSON reports. |
+| `owaspScan()` | OWASP Dependency-Check | `update-only` with the NVD key (3 attempts, 60 s apart: the NVD client does not retry a Cloudflare 522), then `aggregate -DautoUpdate=false`; fails at CVSS >= 9 or when NVD stays down; HTML/XML/JSON reports. |
 | `publishMaven()` | Publish Maven | `mvn deploy -DskipTests` to Nexus (tests already passed in the same build). |
 | `dockerBuildAll()` | Docker build | Five services from `docker/spring-service.Dockerfile` + the frontend, `:<sha>`, OCI labels. |
 | `trivyScan()` | Trivy | Per image, **without the docker socket** (`docker save` → tarball): reports HIGH+CRITICAL, fails on **CRITICAL with a fix**. |
 | `dockerPush()` | Push images | Login with `nexus-deploy` into a throwaway `DOCKER_CONFIG`, push all tags, record digests. |
 | `ciReports()` | post | JUnit (backend/frontend counts), coverage (JaCoCo + Cobertura), Dependency-Check publisher, archives. |
-| `buildSummary()` | post | `build-summary.md`: stage times, tests, coverage, gates, Dependency-Check, Trivy, images. |
+| `buildSummary()` | post | `build-summary.md`: stage times, tests, coverage, gates, Dependency-Check (flagged "not trustworthy" if its stage failed), Trivy, images. |
 | `notifySlack()` | post | `#seatlock-ci` on failure, unstable and back-to-normal (any branch) and on success of main/tags. |
 | `dockerCleanup()` | post | Removes this build's local image tags **by exact name** (never a prune: the daemon is shared). |
 

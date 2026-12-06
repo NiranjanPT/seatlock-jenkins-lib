@@ -26,12 +26,17 @@ class DependencyCheckSummary implements Serializable {
         }
         return [critical  : bySeverity.CRITICAL.size(), high: bySeverity.HIGH.size(),
                 medium    : bySeverity.MEDIUM.size(), low: bySeverity.LOW.size(),
-                dependencies: vulnerableDependencies]
+                vulnerable: vulnerableDependencies, scanned: (report?.dependencies ?: []).size()]
     }
 
+    /**
+     * One line for the build summary. {@code completed} is false when the stage did not finish (for example the NVD
+     * update failed): the report may still exist, but it was built from incomplete data, so the counts are flagged.
+     */
     @NonCPS
-    static String line(Map c) {
-        return "${c.critical} critical, ${c.high} high, ${c.medium} medium, ${c.low} low " +
-               "(distinct CVEs, in ${c.dependencies} dependencies)"
+    static String line(Map c, boolean completed = true) {
+        String counts = "${c.critical} critical, ${c.high} high, ${c.medium} medium, ${c.low} low " +
+                        "(distinct CVEs; ${c.vulnerable} of ${c.scanned} dependencies vulnerable)"
+        return completed ? counts : "stage FAILED, counts not trustworthy: ${counts}"
     }
 }

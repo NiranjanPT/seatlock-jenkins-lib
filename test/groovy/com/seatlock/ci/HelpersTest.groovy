@@ -68,8 +68,16 @@ class HelpersTest {
             [fileName: 'c.jar'],
         ]]
         Map c = DependencyCheckSummary.count(report)
-        assertEquals([critical: 1, high: 1, medium: 1, low: 0, dependencies: 2], c)
-        assertEquals('1 critical, 1 high, 1 medium, 0 low (distinct CVEs, in 2 dependencies)', DependencyCheckSummary.line(c))
+        assertEquals([critical: 1, high: 1, medium: 1, low: 0, vulnerable: 2, scanned: 3], c)
+        assertEquals('1 critical, 1 high, 1 medium, 0 low (distinct CVEs; 2 of 3 dependencies vulnerable)',
+                     DependencyCheckSummary.line(c))
+    }
+
+    @Test
+    void dependencyCheckFlagsAReportFromAFailedStage() {
+        Map c = DependencyCheckSummary.count([dependencies: [[fileName: 'a.jar'], [fileName: 'b.jar']]])
+        assertEquals('stage FAILED, counts not trustworthy: 0 critical, 0 high, 0 medium, 0 low ' +
+                     '(distinct CVEs; 0 of 2 dependencies vulnerable)', DependencyCheckSummary.line(c, false))
     }
 
     @Test
