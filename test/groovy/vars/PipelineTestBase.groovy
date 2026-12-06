@@ -48,6 +48,8 @@ abstract class PipelineTestBase extends BasePipelineTest {
         helper.registerAllowedMethod('configFile', [Map]) { Map m -> m }
         helper.registerAllowedMethod('readMavenPom', [Map]) { Map m -> [version: '0.1.0-SNAPSHOT'] }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> null }
+        // Like Jenkins: `error` ends the step with an exception (JenkinsPipelineUnit's default only records the call)
+        helper.registerAllowedMethod('error', [String]) { String msg -> throw new Exception(msg) }
     }
 
     /** Loads vars/<name>.groovy and runs its call(...) */

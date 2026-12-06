@@ -127,4 +127,29 @@ class StepsTest extends PipelineTestBase {
         runStep('notifySlack')
         assertTrue((callsOf('slackSend')[0].args[0] as Map).message.startsWith('*BACK TO NORMAL*'))
     }
+
+    @Test
+    void qualityGateExplainsAFailedGateWithoutXtraceAndFails() {
+        env.SONAR_KEY_BACKEND = 'seatlock-backend'
+        helper.registerAllowedMethod('waitForQualityGate', [Map]) { Map m -> [status: 'ERROR'] }
+        helper.registerAllowedMethod('withSonarQubeEnv', [String, Closure]) { String s, Closure c -> c() }
+        helper.registerAllowedMethod('readJSON', [Map]) { Map m -> new groovy.json.JsonSlurper().parseText(m.text) }
+        List<String> echoed = []
+        helper.registerAllowedMethod('echo', [String]) { String s -> echoed << s }
+        helper.registerAllowedMethod('sh', [Map]) { Map m ->
+            shell << m.script.toString()
+            if (m.script.contains('project_status')) {
+                return '{"projectStatus":{"status":"ERROR","conditions":[{"status":"ERROR","metricKey":"software_quality_reliability_rating","comparator":"GT","errorThreshold":"1","actualValue":"3"}]}}'
+            }
+            return '{"total":1,"issues":[{"rule":"java:S2259","component":"seatlock-backend:booking-service/src/main/java/X.java","line":42,"message":"NPE","impacts":[{"severity":"HIGH"}]}]}'
+        }
+
+        assertThrows(Exception) { runStep('qualityGate', 'backend') }
+        assertEquals('ERROR', binding.getVariable('env').SONAR_GATE_BACKEND)
+        String why = echoed.find { it.startsWith('Why the gate failed') }
+        assertTrue(why.contains('software_quality_reliability_rating: 3 (fails when GT 1)'))
+        assertTrue(why.contains('[HIGH] java:S2259 booking-service/src/main/java/X.java:42 NPE'))
+        assertTrue(shell.every { it.startsWith('#!/bin/sh -e') })   // no `sh -x`: the token is never echoed
+        assertTrue(callsOf('error')[0].args[0].toString().contains('dashboard?id=seatlock-backend'))
+    }
 }
