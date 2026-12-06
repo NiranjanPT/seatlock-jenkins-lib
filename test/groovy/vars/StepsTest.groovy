@@ -82,6 +82,7 @@ class StepsTest extends PipelineTestBase {
         assertTrue(calls[0].args.contains('--add-host host.docker.internal:host-gateway'))
         String mvn = shell.find { it.contains('mvn -B') }
         assertTrue(mvn.contains('maven-wrapper.properties'))   // the agent's Maven must equal the wrapper's
+        assertTrue(mvn.contains('mvn -B -ntp -U '))           // a transient download failure must not stay cached
         assertTrue(mvn.contains('-s "$MAVEN_SETTINGS"'))
         assertTrue(mvn.contains('-Dmaven.repo.local=/cache/m2/repository'))
         assertTrue(mvn.contains('verify -DskipUTs'))

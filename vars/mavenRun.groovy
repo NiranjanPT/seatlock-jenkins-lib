@@ -11,7 +11,11 @@
  *   shared socket, and reaches the ports its containers publish on the host through the host gateway
  *   (TESTCONTAINERS_HOST_OVERRIDE). Ryuk stays on and removes those containers when the test JVM ends;
  * - the seatlock-ci-m2 volume: the local repository, the wrapper's Maven and HOME (Testcontainers' settings file);
- * - Maven Resolver file locks: two Maven processes (Sonar and Dependency-Check run in parallel) share the repository.
+ * - Maven Resolver file locks: two Maven processes (Sonar and Dependency-Check run in parallel) share the repository;
+ * - -U: Maven caches a failed download ("not found") in the local repository and by default does not ask again until
+ *   the next day. Build #2 hit a transient DNS failure inside Nexus (UnknownHostException: repo1.maven.org, "Try
+ *   again"): Nexus answered "not found" for one jar, and without -U every later build would have failed on it too.
+ *   -U re-checks missing artifacts (and snapshots) each build; artifacts already in the cache are not downloaded again.
  *
  * Maven itself: the image's `mvn`, not `./mvnw`. The wrapper (distributionType=only-script) verifies the SHA-256 of the
  * Maven .zip and needs `unzip` for it; the official Maven images have no unzip, so the wrapper fell back to the
@@ -45,7 +49,7 @@ def call(String goals, Map opts = [:]) {
                       echo "Maven in the agent image (\$have) differs from the wrapper's (\$want): update seatlockConfig images.maven" >&2
                       exit 1
                     fi
-                    mvn -B -ntp -s "\$MAVEN_SETTINGS" \\
+                    mvn -B -ntp -U -s "\$MAVEN_SETTINGS" \\
                       -Dmaven.repo.local=/cache/m2/repository \\
                       -Daether.syncContext.named.factory=file-lock \\
                       -Daether.syncContext.named.nameMapper=file-gav \\
