@@ -21,7 +21,8 @@ pipeline {
                 script {
                     docker.image('maven:3.9.16-eclipse-temurin-21').inside('-v seatlock-ci-m2:/cache/m2') {
                         withEnv(['HOME=/cache/m2/home', 'MAVEN_USER_HOME=/cache/m2']) {
-                            sh 'mkdir -p "$HOME" && ./mvnw -B -ntp -Dmaven.repo.local=/cache/m2/repository test'
+                            // the image's Maven (no unzip in the image, which the wrapper's checksum check needs)
+                            sh 'mkdir -p "$HOME" && mvn -B -ntp -Dmaven.repo.local=/cache/m2/repository test'
                         }
                     }
                 }

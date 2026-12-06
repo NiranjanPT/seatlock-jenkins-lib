@@ -1,5 +1,5 @@
 /**
- * Runs the Maven wrapper in the pinned Maven agent container, on this node and in this workspace (docker-workflow
+ * Runs Maven in the pinned Maven agent container, on this node and in this workspace (docker-workflow
  * shares the controller's volumes, so no extra executor is needed). Used by every Maven step.
  *
  *   mavenRun('test')
@@ -12,6 +12,12 @@
  *   (TESTCONTAINERS_HOST_OVERRIDE). Ryuk stays on and removes those containers when the test JVM ends;
  * - the seatlock-ci-m2 volume: the local repository, the wrapper's Maven and HOME (Testcontainers' settings file);
  * - Maven Resolver file locks: two Maven processes (Sonar and Dependency-Check run in parallel) share the repository.
+ *
+ * Maven itself: the image's `mvn`, not `./mvnw`. The wrapper (distributionType=only-script) verifies the SHA-256 of the
+ * Maven .zip and needs `unzip` for it; the official Maven images have no unzip, so the wrapper fell back to the
+ * .tar.gz and failed its checksum check (build #1). The image already contains Maven, pinned by its tag; a guard
+ * compares it with the version in .mvn/wrapper/maven-wrapper.properties and fails the step if they ever differ, so CI
+ * and local builds stay on the same Maven.
  */
 def call(String goals, Map opts = [:]) {
     def cfg = seatlockConfig()
@@ -33,7 +39,13 @@ def call(String goals, Map opts = [:]) {
             withEnv(envs) {
                 sh label: (opts.label ?: "mvn ${goals}"), script: """
                     mkdir -p "\$HOME"
-                    ./mvnw -B -ntp -s "\$MAVEN_SETTINGS" \\
+                    want=\$(sed -n 's#.*/apache-maven/\\([0-9.]*\\)/.*#\\1#p' .mvn/wrapper/maven-wrapper.properties)
+                    have=\$(mvn -v | sed -n '1s/^Apache Maven \\([0-9.]*\\).*/\\1/p')
+                    if [ "\$want" != "\$have" ]; then
+                      echo "Maven in the agent image (\$have) differs from the wrapper's (\$want): update seatlockConfig images.maven" >&2
+                      exit 1
+                    fi
+                    mvn -B -ntp -s "\$MAVEN_SETTINGS" \\
                       -Dmaven.repo.local=/cache/m2/repository \\
                       -Daether.syncContext.named.factory=file-lock \\
                       -Daether.syncContext.named.nameMapper=file-gav \\

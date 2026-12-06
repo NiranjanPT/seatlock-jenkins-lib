@@ -45,7 +45,9 @@ def call() {
             coverage    : env.CI_COVERAGE,
             images      : images,
         ])
-        slackSend(channel: cfg.slackChannel, color: SlackMessage.color(result), message: text, failOnError: false)
+        def response = slackSend(channel: cfg.slackChannel, color: SlackMessage.color(result), message: text, failOnError: false)
+        // Slack's message timestamp is the proof of delivery (the step only logs an error when Slack refuses)
+        echo(response?.ts ? "Slack: sent to ${cfg.slackChannel} (ts ${response.ts})" : 'Slack: not confirmed (no message ts)')
     } catch (err) {
         echo "Slack notification failed (the build result is not affected): ${err}"
     }

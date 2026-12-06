@@ -30,7 +30,7 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 | `seatlockConfig()` | - | Single source of truth: pinned images (Maven, Node, sonar-scanner, Trivy by digest), network `seatlock-devtools`, cache volumes, registry `localhost:8092`, Jenkins IDs, the six images. |
 | `ciVersion()` | Checkout & version | `GIT_SHA`, `VERSION` (POM), and the rules (`VersionRules`): main = `-SNAPSHOT`, publishes `:<sha>` + `:main-latest`; tag `vX.Y.Z` = POM `X.Y.Z`, publishes `:<sha>` + `:X.Y.Z`; other branches publish nothing. |
 | `ciPrepare()` | Checkout & version | Cache volumes (uid 1000) and `seatlock/minio:2025-10-15` built from `infra/minio` if missing. |
-| `mavenRun(goals, opts)` | (helper) | `./mvnw` in `maven:3.9.16-eclipse-temurin-25` on this node: Nexus mirror (managed settings.xml), the `seatlock-ci-m2` volume, the docker socket + `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` for Testcontainers, Resolver file locks. |
+| `mavenRun(goals, opts)` | (helper) | The image's Maven 3.9.16 in `maven:3.9.16-eclipse-temurin-25` (a guard keeps it equal to the wrapper's version), on this node: Nexus mirror (managed settings.xml), the `seatlock-ci-m2` volume, the docker socket + `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` for Testcontainers, Resolver file locks. |
 | `mavenBuild()` | Backend unit tests | `mvn test` with JaCoCo. |
 | `frontendBuild()` | Frontend | `npm ci`, lint, format:check, typecheck, Vitest + coverage, build, `npm audit --omit=dev --audit-level=critical`. |
 | `mavenIntegrationTests()` | Backend integration tests | `mvn verify -DskipUTs`: the Testcontainers ITs; JaCoCo appends to the unit tests' data. |
@@ -53,6 +53,6 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 
 ## Develop
 ```bash
-./mvnw test        # needs JDK 17+; CI uses maven:3.9.16-eclipse-temurin-21
+./mvnw test        # needs JDK 17+ and unzip; CI runs `mvn test` in maven:3.9.16-eclipse-temurin-21
 ```
 Release: merge to `main`, tag `vX.Y.Z`, push the tag, bump `@Library('seatlock-lib@vX.Y.Z')` in the app's Jenkinsfile.
