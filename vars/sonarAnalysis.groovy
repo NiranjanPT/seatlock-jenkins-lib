@@ -17,8 +17,13 @@ def call(String project) {
         env["SONAR_KEY_${project.toUpperCase()}".toString()] = key
         withSonarQubeEnv(cfg.sonarServer) {
             if (project == 'backend') {
-                // SONARQUBE_SCANNER_PARAMS (server URL + token) is read by the Maven plugin from the environment
-                mavenRun("org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=${key} " +
+                // SONARQUBE_SCANNER_PARAMS (server URL + token) is read by the Maven plugin from the environment.
+                // `compile` first, in the same Maven call: a goal run alone (no lifecycle phase) cannot resolve the
+                // reactor module `common` ("could not be resolved at this point of the build", build #3), so Sonar
+                // analysed every service without common's types ("Unresolved imports/types") and rules that need
+                // type information could miss issues. With `compile` in the session Maven hands out
+                // common/target/classes; the classes are already up to date, so nothing is recompiled.
+                mavenRun("compile org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=${key} " +
                          "'-Dsonar.projectName=${name}' -Dsonar.projectVersion=${env.VERSION}",
                          [label: "Sonar analysis ${key}", mavenOpts: '-Xmx1g'])
             } else {

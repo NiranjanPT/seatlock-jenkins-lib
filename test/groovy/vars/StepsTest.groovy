@@ -152,4 +152,16 @@ class StepsTest extends PipelineTestBase {
         assertTrue(shell.every { it.startsWith('#!/bin/sh -e') })   // no `sh -x`: the token is never echoed
         assertTrue(callsOf('error')[0].args[0].toString().contains('dashboard?id=seatlock-backend'))
     }
+
+    @Test
+    void sonarBackendCompilesInTheSameMavenCallSoTheReactorModulesResolve() {
+        env.CI_KIND = 'main'
+        env.VERSION = '0.1.0-SNAPSHOT'
+        helper.registerAllowedMethod('withSonarQubeEnv', [String, Closure]) { String s, Closure c -> c() }
+        runStep('sonarAnalysis', 'backend')
+
+        String mvn = shell.find { it.contains('sonar-maven-plugin:sonar') }
+        assertTrue(mvn.contains(' compile org.sonarsource.scanner.maven:sonar-maven-plugin:sonar '))
+        assertTrue(mvn.contains('-Dsonar.projectKey=seatlock-backend '))
+    }
 }

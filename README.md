@@ -34,7 +34,7 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 | `mavenBuild()` | Backend unit tests | `mvn test` with JaCoCo. |
 | `frontendBuild()` | Frontend | `npm ci`, lint, format:check, typecheck, Vitest + coverage, build, `npm audit --omit=dev --audit-level=critical`. |
 | `mavenIntegrationTests()` | Backend integration tests | `mvn verify -DskipUTs`: the Testcontainers ITs; JaCoCo appends to the unit tests' data. |
-| `sonarAnalysis(p)` + `qualityGate(p)` | Sonar backend / frontend | Analysis (Maven scanner or sonar-scanner CLI), then the gate via the webhook; fails unless `OK`. Non-main branches use throwaway keys. |
+| `sonarAnalysis(p)` + `qualityGate(p)` | Sonar backend / frontend | Analysis (backend: `compile` + the Maven scanner in one call, so the reactor module `common` resolves; frontend: sonar-scanner CLI), then the gate via the webhook; fails unless `OK`. Non-main branches use throwaway keys. |
 | `owaspScan()` | OWASP Dependency-Check | `aggregate` with the NVD key; fails at CVSS >= 9; HTML/XML/JSON reports. |
 | `publishMaven()` | Publish Maven | `mvn deploy -DskipTests` to Nexus (tests already passed in the same build). |
 | `dockerBuildAll()` | Docker build | Five services from `docker/spring-service.Dockerfile` + the frontend, `:<sha>`, OCI labels. |
