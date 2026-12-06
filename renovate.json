@@ -1,0 +1,39 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Weekly dependency PRs for seatlock-jenkins-lib: the tool images pinned in seatlockConfig.groovy and the Jenkinsfile, and the test dependencies in pom.xml. Never automerged; run the tests on the renovate/* branch by hand before merging.",
+  "extends": ["config:recommended", ":dependencyDashboard"],
+  "timezone": "Asia/Kolkata",
+  "schedule": ["before 9am on monday"],
+  "automerge": false,
+  "labels": ["dependencies"],
+  "prConcurrentLimit": 5,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tool images in seatlockConfig.groovy and the Jenkinsfile: 'name:tag' or 'name:tag@sha256:...'",
+      "managerFilePatterns": ["/^vars/seatlockConfig\\.groovy$/", "/^Jenkinsfile$/"],
+      "matchStrings": [
+        "'(?<depName>(?:[a-z0-9.-]+/)?[a-z0-9._/-]+):(?<currentValue>[A-Za-z0-9._-]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?'"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Our own images and the self-built MinIO are not Renovate's business",
+      "matchPackageNames": ["/^seatlock\\//"],
+      "enabled": false
+    },
+    {
+      "description": "The Maven agent images follow the app's Maven wrapper version (mavenRun checks they match): one PR, reviewed together",
+      "matchPackageNames": ["maven"],
+      "groupName": "maven agent images"
+    },
+    {
+      "description": "Groovy must stay on Jenkins' Pipeline Groovy line (2.4.x): no major or minor bumps",
+      "matchPackageNames": ["org.codehaus.groovy:groovy-all"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    }
+  ]
+}
