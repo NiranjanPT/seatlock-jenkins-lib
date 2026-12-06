@@ -134,6 +134,7 @@ class StepsTest extends PipelineTestBase {
         helper.registerAllowedMethod('waitForQualityGate', [Map]) { Map m -> [status: 'ERROR'] }
         helper.registerAllowedMethod('withSonarQubeEnv', [String, Closure]) { String s, Closure c -> c() }
         helper.registerAllowedMethod('readJSON', [Map]) { Map m -> new groovy.json.JsonSlurper().parseText(m.text) }
+        reportTaskFiles(['target/sonar/report-task.txt'], 'seatlock-backend')
         List<String> echoed = []
         helper.registerAllowedMethod('echo', [String]) { String s -> echoed << s }
         helper.registerAllowedMethod('sh', [Map]) { Map m ->
@@ -223,5 +224,57 @@ class StepsTest extends PipelineTestBase {
         assertTrue(shell.every { !it.contains('dependency-check-maven:aggregate') })   // never a scan on partial data
         assertEquals(null, binding.getVariable('env').CI_DEPCHECK)
         assertEquals('Test stage', binding.getVariable('env').CI_FAILED_STAGE)
+    }
+
+    /** findFiles finds `paths`; readProperties returns a report-task.txt for `projectKey` with task id "task-42" */
+    private void reportTaskFiles(List<String> paths, String projectKey) {
+        helper.registerAllowedMethod('findFiles', [Map]) { Map m -> paths.collect { [path: it] } }
+        helper.registerAllowedMethod('readProperties', [Map]) { Map m -> [projectKey: projectKey, ceTaskId: 'task-42'] }
+    }
+
+    @Test
+    void qualityGateLogsWhichAnalysisItChecks() {
+        env.SONAR_KEY_FRONTEND = 'seatlock-frontend'
+        reportTaskFiles(['frontend/.scannerwork/report-task.txt'], 'seatlock-frontend')
+        helper.registerAllowedMethod('waitForQualityGate', [Map]) { Map m -> [status: 'OK'] }
+        List<String> echoed = []
+        helper.registerAllowedMethod('echo', [String]) { String s -> echoed << s }
+
+        runStep('qualityGate', 'frontend')
+
+        assertTrue(echoed.contains(
+            'Quality gate: project seatlock-frontend, analysis task task-42 (frontend/.scannerwork/report-task.txt)'))
+        assertTrue(echoed.contains('SonarQube quality gate (frontend, seatlock-frontend, task task-42): OK'))
+        assertEquals('OK', binding.getVariable('env').SONAR_GATE_FRONTEND)
+    }
+
+    @Test
+    void qualityGateRefusesWhenAnotherAnalysisCouldBeChecked() {
+        env.SONAR_KEY_FRONTEND = 'seatlock-frontend'
+        helper.registerAllowedMethod('waitForQualityGate', [Map]) { Map m -> [status: 'OK'] }
+
+        // both files present: the Sonar plugin would take whichever it finds first
+        reportTaskFiles(['frontend/.scannerwork/report-task.txt', 'target/sonar/report-task.txt'], 'seatlock-frontend')
+        def both = assertThrows(Exception) { runStep('qualityGate', 'frontend') }
+        assertTrue(both.message.contains('expected exactly frontend/.scannerwork/report-task.txt'))
+
+        // the right file, but written for another project key
+        reportTaskFiles(['frontend/.scannerwork/report-task.txt'], 'seatlock-backend')
+        def wrongKey = assertThrows(Exception) { runStep('qualityGate', 'frontend') }
+        assertTrue(wrongKey.message.contains("is for project 'seatlock-backend', expected 'seatlock-frontend'"))
+        assertTrue(callsOf('waitForQualityGate').isEmpty())          // never waited on the wrong analysis
+    }
+
+    @Test
+    void sonarAnalysisRemovesEarlierReportTaskFilesFirst() {
+        env.CI_KIND = 'main'
+        env.VERSION = '0.1.0-SNAPSHOT'
+        helper.registerAllowedMethod('withSonarQubeEnv', [String, Closure]) { String s, Closure c -> c() }
+        helper.registerAllowedMethod('dir', [String, Closure]) { String d, Closure c -> c() }
+        runStep('sonarAnalysis', 'frontend')
+
+        int rm = shell.findIndexOf { it == 'rm -f target/sonar/report-task.txt frontend/.scannerwork/report-task.txt' }
+        int scan = shell.findIndexOf { it.contains('sonar-scanner ') }
+        assertTrue(rm >= 0 && scan > rm)
     }
 }

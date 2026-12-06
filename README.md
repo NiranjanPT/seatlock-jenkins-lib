@@ -34,7 +34,7 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 | `mavenBuild()` | Backend unit tests | `mvn test` with JaCoCo. |
 | `frontendBuild()` | Frontend | `npm ci`, lint, format:check, typecheck, Vitest + coverage, build, `npm audit --omit=dev --audit-level=critical`. |
 | `mavenIntegrationTests()` | Backend integration tests | `mvn verify -DskipUTs`: the Testcontainers ITs; JaCoCo appends to the unit tests' data. |
-| `sonarAnalysis(p)` + `qualityGate(p)` | Sonar backend / frontend | Analysis (backend: `compile` + the Maven scanner in one call, so the reactor module `common` resolves; frontend: sonar-scanner CLI), then the gate via the webhook; fails unless `OK`. Non-main branches use throwaway keys. |
+| `sonarAnalysis(p)` + `qualityGate(p)` | Sonar backend / frontend | Analysis (backend: `compile` + the Maven scanner in one call, so the reactor module `common` resolves; frontend: sonar-scanner CLI), then the gate via the webhook; fails unless `OK`. Before waiting, the gate checks that the only `report-task.txt` in the workspace is this project's and logs the project key + analysis task id (the Sonar plugin takes the first file it finds). Non-main branches use throwaway keys. |
 | `owaspScan()` | OWASP Dependency-Check | `update-only` with the NVD key (3 attempts, 60 s apart: the NVD client does not retry a Cloudflare 522), then `aggregate -DautoUpdate=false`; fails at CVSS >= 9 or when NVD stays down; HTML/XML/JSON reports. |
 | `publishMaven()` | Publish Maven | `mvn deploy -DskipTests` to Nexus (tests already passed in the same build). |
 | `dockerBuildAll()` | Docker build | Five services from `docker/spring-service.Dockerfile` + the frontend, `:<sha>`, OCI labels. |

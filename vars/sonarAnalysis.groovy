@@ -15,6 +15,12 @@ def call(String project) {
         String key = SonarKeys.projectKey("seatlock-${project}", env.CI_KIND, env.BRANCH_NAME)
         String name = SonarKeys.projectName("SeatLock ${project}", env.CI_KIND, env.BRANCH_NAME)
         env["SONAR_KEY_${project.toUpperCase()}".toString()] = key
+        // Exactly one report-task.txt may exist when qualityGate runs: the Sonar plugin takes the first one it finds
+        // in the workspace, so with both present the frontend gate could check the backend's analysis (build #4
+        // logged "Found multiple 'report-task.txt'"). The backend gate has already run when the frontend analysis
+        // starts (sequential sub-stages), so its file is no longer needed; a stale file of our own goes too.
+        sh label: 'Remove earlier Sonar report-task files',
+           script: "rm -f ${SonarKeys.reportTaskFile('backend')} ${SonarKeys.reportTaskFile('frontend')}"
         withSonarQubeEnv(cfg.sonarServer) {
             if (project == 'backend') {
                 // SONARQUBE_SCANNER_PARAMS (server URL + token) is read by the Maven plugin from the environment.

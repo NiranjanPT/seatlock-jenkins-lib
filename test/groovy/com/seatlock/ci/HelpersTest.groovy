@@ -17,6 +17,9 @@ class HelpersTest {
         assertEquals('seatlock-backend-ci-proof-gate_fail.2',
                      SonarKeys.projectKey('seatlock-backend', 'branch', 'ci/proof-gate_fail.2'))
         assertEquals('SeatLock backend (branch ci/x)', SonarKeys.projectName('SeatLock backend', 'branch', 'ci/x'))
+        assertEquals('target/sonar/report-task.txt', SonarKeys.reportTaskFile('backend'))
+        assertEquals('frontend/.scannerwork/report-task.txt', SonarKeys.reportTaskFile('frontend'))
+        assertThrows(IllegalArgumentException) { SonarKeys.reportTaskFile('mobile') }
     }
 
     @Test

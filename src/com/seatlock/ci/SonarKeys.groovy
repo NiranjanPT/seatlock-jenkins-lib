@@ -19,6 +19,20 @@ class SonarKeys implements Serializable {
         return "${base}-${suffix}".toString()
     }
 
+    /**
+     * Where each scanner writes report-task.txt (projectKey, ceTaskId): the Maven scanner into target/sonar, the
+     * sonar-scanner CLI into frontend/.scannerwork (its sonar.working.directory). The Jenkins Sonar plugin finds the
+     * task to wait for by searching the workspace for this file and takes the FIRST one it finds.
+     */
+    @NonCPS
+    static String reportTaskFile(String project) {
+        switch (project) {
+            case 'backend': return 'target/sonar/report-task.txt'
+            case 'frontend': return 'frontend/.scannerwork/report-task.txt'
+            default: throw new IllegalArgumentException("unknown Sonar project '${project}'")
+        }
+    }
+
     @NonCPS
     static String projectName(String base, String kind, String branch) {
         return (kind == 'main' || kind == 'tag') ? base : "${base} (branch ${branch})".toString()
