@@ -279,4 +279,15 @@ class StepsTest extends PipelineTestBase {
         int scan = shell.findIndexOf { it.contains('sonar-scanner ') }
         assertTrue(rm >= 0 && scan > rm)
     }
+
+    @Test
+    void publishMavenSkipsUnitTestsAndIntegrationTests() {
+        env.VERSION = '0.1.0-SNAPSHOT'
+        runStep('publishMaven')
+
+        String mvn = shell.find { it.contains('mvn -B') }
+        // Failsafe 3.6.x ignores -DskipTests: without -DskipITs every IT ran again during the deploy
+        assertTrue(mvn.contains('deploy -DskipTests -DskipITs '))
+        assertTrue(mvn.contains('-DaltSnapshotDeploymentRepository=nexus::http://nexus:8081/repository/maven-snapshots/'))
+    }
 }
