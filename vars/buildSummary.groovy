@@ -46,6 +46,7 @@ def call() {
         } else {
             md << "${env.CI_IMAGES ? 'built and scanned, not pushed (' + env.CI_KIND + ' build)' : 'not built'}\n"
         }
+        md << "\n## Deploy\n\n- dev (gitops): ${env.CI_GITOPS ?: 'not deployed (' + (env.CI_KIND ?: '?') + ' build or an earlier stage failed)'}\n"
         writeFile file: 'build-summary.md', text: md.toString()
         archiveArtifacts artifacts: 'build-summary.md', allowEmptyArchive: true
         echo md.toString()

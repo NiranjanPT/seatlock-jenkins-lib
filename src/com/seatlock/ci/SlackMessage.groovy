@@ -31,7 +31,7 @@ class SlackMessage implements Serializable {
 
     /**
      * @param b [result, previousResult, job, branch, number, url, sha, version, duration, failedStage,
-     *           gateBackend, gateFrontend, images (List), tests, coverage]
+     *           gateBackend, gateFrontend, images (List), tests, coverage, gitops]
      */
     @NonCPS
     static String text(Map b) {
@@ -51,6 +51,9 @@ class SlackMessage implements Serializable {
         }
         if (b.images) {
             lines << "Images: ${b.images.join(', ')}"
+        }
+        if (b.gitops) {
+            lines << "Deploy: ${b.gitops}"
         }
         lines << "<${b.url}|Open the build>"
         return lines.join('\n')

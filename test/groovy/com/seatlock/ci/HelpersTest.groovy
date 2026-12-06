@@ -127,4 +127,13 @@ class HelpersTest {
         assertFalse(fixed.contains('Failing stage'))
         assertTrue(fixed.contains('Images: r/x:main-latest'))
     }
+
+    @Test
+    void slackShowsTheGitopsCommitWhenThereIsOne() {
+        Map base = [result: 'SUCCESS', previousResult: 'SUCCESS', job: 'seatlock/main', branch: 'main', number: '12',
+                    url: 'http://j/12/', sha: '1a2b3c4', version: '0.1.0-SNAPSHOT', duration: '9 min']
+        assertFalse(SlackMessage.text(base).contains('Deploy:'))
+        String text = SlackMessage.text(base + [gitops: 'dev → `1a2b3c4`: seatlock-gitops <https://g/commit/abc1234|abc1234>'])
+        assertTrue(text.contains('Deploy: dev → `1a2b3c4`: seatlock-gitops <https://g/commit/abc1234|abc1234>'))
+    }
 }

@@ -44,6 +44,7 @@ def call() {
             tests       : tests.join(' · '),
             coverage    : env.CI_COVERAGE,
             images      : images,
+            gitops      : env.CI_GITOPS,
         ])
         def response = slackSend(channel: cfg.slackChannel, color: SlackMessage.color(result), message: text, failOnError: false)
         // Slack's message timestamp is the proof of delivery (the step only logs an error when Slack refuses)
