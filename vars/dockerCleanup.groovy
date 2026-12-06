@@ -1,0 +1,14 @@
+import com.seatlock.ci.ImageTags
+
+/**
+ * post/cleanup: removes this build's image tags from the local Docker daemon, by exact name only (never a prune:
+ * the daemon is shared with the laptop, and BuildKit's cache keeps the layers for the next build anyway).
+ * The pushed copies stay in Nexus. Never fails the build.
+ */
+def call() {
+    if (!env.CI_IMAGES) {
+        return
+    }
+    List<String> refs = ImageTags.allRefs(env.CI_IMAGES.split(',') as List, (env.IMAGE_TAGS ?: env.GIT_SHA).split(',') as List)
+    sh label: 'remove local image tags', returnStatus: true, script: "docker image rm ${refs.join(' ')} >/dev/null 2>&1 || true"
+}
