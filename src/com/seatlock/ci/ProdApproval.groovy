@@ -34,11 +34,23 @@ class ProdApproval implements Serializable {
                "<${url}input/|Approve or reject>".toString()
     }
 
-    /** What the approval means today, said in every message: until P16 there is no prod environment to deploy */
+    /**
+     * The decision and what it did. `deployed` = gitopsBump's sentence (env.CI_GITOPS_PROD) after an approval,
+     * null when nothing was deployed (rejected, timed out).
+     */
     @NonCPS
-    static String resultText(String job, String number, String sha, String result, int minutes) {
+    static String resultText(String job, String number, String sha, String result, int minutes, String deployed) {
         String what = result == TIMEOUT ? "not approved (no decision within ${minutes} min)" : result
-        return ("*Prod approval*: ${job} #${number} (`${sha}`) ${what}. " +
-                'Nothing deployed: prod (values-aws.yaml) exists from P16; this build only records the decision.').toString()
+        String effect = deployed ?
+            "Deployed: ${deployed}; ArgoCD rolls it out on the k3s instance (at its next start if it is stopped)." :
+            'Nothing deployed: prod stays on its current version.'
+        return "*Prod approval*: ${job} #${number} (`${sha}`) ${what}. ${effect}".toString()
+    }
+
+    /** Approved, but the ECR tag or the gitops commit failed: the approved version is NOT in prod */
+    @NonCPS
+    static String deployFailedText(String job, String number, String sha, String result, String error) {
+        return ("*Prod deploy FAILED*: ${job} #${number} (`${sha}`) ${result}, but the deployment did not complete: " +
+                "${error}. Prod stays on its current version.").toString()
     }
 }

@@ -31,6 +31,45 @@ class HelpersTest {
         assertEquals('gateway', ImageTags.shortName(ref))
         assertEquals(['localhost:8092/seatlock/gateway:1a2b3c4', 'localhost:8092/seatlock/gateway:main-latest'],
                      ImageTags.allRefs([ref], ['1a2b3c4', 'main-latest']))
+        assertEquals('969788248493.dkr.ecr.ap-southeast-2.amazonaws.com/seatlock/gateway',
+                     ImageTags.inRegistry('localhost:8092/seatlock/gateway', '969788248493.dkr.ecr.ap-southeast-2.amazonaws.com'))
+    }
+
+    @Test
+    void downloadsRetryOnlyNetworkErrors() {
+        assertTrue(Downloads.isNetworkError('ERROR: failed to solve: node:24: failed to resolve source metadata for docker.io/library/node'))
+        assertTrue(Downloads.isNetworkError('net/http: TLS handshake timeout'))
+        assertTrue(Downloads.isNetworkError('toomanyrequests: You have reached your pull rate limit'))
+        assertFalse(Downloads.isNetworkError('[ERROR] COMPILATION ERROR : cannot find symbol'))
+        assertFalse(Downloads.isNetworkError(null))
+    }
+
+    @Test
+    void aCachedDatabaseIsUsableForLessThan48Hours() {
+        long now = java.time.Instant.parse('2026-12-07T12:00:00Z').toEpochMilli()
+        assertEquals(5L, Downloads.ageHours('2026-12-07T06:30:12.123456789Z', now))   // Trivy writes nanoseconds
+        assertEquals(null, Downloads.ageHours('', now))
+        assertEquals(null, Downloads.ageHours('yesterday', now))
+        assertEquals(30L, Downloads.ageHoursFromEpochSeconds(String.valueOf((now / 1000 - 30 * 3600) as long) + '\n', now))
+        assertEquals(null, Downloads.ageHoursFromEpochSeconds('', now))
+
+        Map fresh = Downloads.fallback('Trivy DB', 47L)
+        assertTrue(fresh.usable as boolean)
+        assertTrue((fresh.warning as String).contains('cached copy from 47 h ago'))
+        Map stale = Downloads.fallback('Trivy DB', 48L)
+        assertFalse(stale.usable as boolean)
+        assertTrue((stale.error as String).contains('48 h old'))
+        Map none = Downloads.fallback('Trivy DB', null)
+        assertFalse(none.usable as boolean)
+        assertTrue((none.error as String).contains('no cached copy'))
+        assertFalse(Downloads.fallback('Trivy DB', -1L).usable as boolean)   // a clock in the future is not trusted
+    }
+
+    @Test
+    void slackShowsWarnings() {
+        String text = SlackMessage.text([result: 'SUCCESS', job: 'seatlock/main', branch: 'main', number: '9', url: 'u',
+                                         sha: '1a2b3c4', version: 'v', duration: '1 min', warnings: 'a\nb'])
+        assertTrue(text.contains(':warning: a · b'))
     }
 
     @Test

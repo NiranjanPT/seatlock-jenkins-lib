@@ -11,8 +11,12 @@ import com.seatlock.ci.ProdApproval
  *   no answer within the timeout -> recorded as "not approved", build SUCCESS
  *   the build itself aborted -> rethrown, ABORTED as usual
  *
- * WHAT IT DOES IN P14: it records the decision (build description, env.CI_PROD_APPROVAL, Slack) and deploys NOTHING.
- * There is no prod environment until P16, when "approved" runs the same gitops bump against values-aws.yaml.
+ * Every decision is recorded (build description, env.CI_PROD_APPROVAL, Slack). Since P16 "approved" also DEPLOYS, on an
+ * executor taken only for that (node): ecrPromote (tag prod-<sha> in ECR) and gitopsBump(environment: 'prod'), which
+ * commits the sha to charts/seatlock/values-aws.yaml. ArgoCD on the k3s instance rolls it out. Git only: if the EC2
+ * instance is stopped, the build still succeeds and prod syncs when it starts. A failure of either step after an
+ * approval fails the build (the approved version did not reach prod), and Slack says so.
+ * Rejected or no answer: nothing is deployed, prod stays on its version.
  */
 def call() {
     if (env.CI_KIND != 'main') {
@@ -46,9 +50,22 @@ def call() {
     }
     env.CI_PROD_APPROVAL = result
     currentBuild.description = "${currentBuild.description ?: ''} · prod: ${result}".toString()
-    echo "prod approval: ${result}. Nothing deployed (prod exists from P16)."
-    slack(cfg, result.startsWith('approved') ? 'good' : 'warning',
-          ProdApproval.resultText(env.JOB_NAME, env.BUILD_NUMBER, sha, result, minutes))
+    String deployed = null
+    if (result.startsWith('approved')) {
+        try {
+            node {
+                ecrPromote()
+                gitopsBump(environment: 'prod')
+            }
+            deployed = env.CI_GITOPS_PROD
+        } catch (err) {
+            slack(cfg, 'danger', ProdApproval.deployFailedText(env.JOB_NAME, env.BUILD_NUMBER, sha, result, "${err}"))
+            throw err
+        }
+    }
+    echo "prod approval: ${result}. ${deployed ? 'Deployed: ' + deployed : 'Nothing deployed.'}"
+    slack(cfg, deployed ? 'good' : 'warning',
+          ProdApproval.resultText(env.JOB_NAME, env.BUILD_NUMBER, sha, result, minutes, deployed))
 }
 
 /**

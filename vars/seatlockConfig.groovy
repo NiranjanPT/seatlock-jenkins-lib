@@ -20,8 +20,12 @@ def call() {
         gitops: [
             repo        : 'https://github.com/NiranjanPT/seatlock-gitops.git',
             branch      : 'main',
-            environment : 'dev',
-            valuesFile  : 'charts/seatlock/values-dev.yaml',
+            // gitopsBump(environment: ...) -> the values file it edits. dev: every green main build (minikube);
+            // prod: only after the manual approval (prodApproval), k3s on EC2 (P16)
+            environments: [
+                dev : 'charts/seatlock/values-dev.yaml',
+                prod: 'charts/seatlock/values-aws.yaml',
+            ],
             tagKey      : '.global.image.tag',
             // A fine-grained token for seatlock-gitops only (Contents read+write): least privilege, the token that can
             // change what runs in the cluster cannot touch the application repositories
@@ -44,6 +48,18 @@ def call() {
             trivyCache     : 'seatlock-ci-trivy',
             trivyScan      : 'seatlock-ci-trivy-scan',
             dependencyCheck: 'seatlock-ci-dependency-check',
+        ],
+        // Amazon ECR (P16): dockerPush(registry: 'ecr') pushes the same images and tags there; prod (k3s on EC2) pulls
+        // from it with the instance profile. Credentials: Secret text of IAM user jenkins-ci, whose only policy is
+        // seatlock-ci-ecr-push (push + tag to seatlock/* repositories; Terraform, infra/terraform/stacks/shared).
+        ecr: [
+            registry     : '969788248493.dkr.ecr.ap-southeast-2.amazonaws.com',
+            region       : 'ap-southeast-2',
+            accessKeyId  : 'aws-access-key-id',
+            secretKey    : 'aws-secret-access-key',
+            // An approved build's images also get prod-<sha> in ECR: the lifecycle policy keeps the last 5 prod-* images
+            // however many unapproved builds follow, so a rollback target is never expired
+            prodTagPrefix: 'prod-',
         ],
         // Nexus' Docker connector, as the host's Docker daemon sees it (published on 127.0.0.1:8092)
         registry       : 'localhost:8092',

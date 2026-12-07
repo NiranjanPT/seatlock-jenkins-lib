@@ -54,7 +54,7 @@ class StepsTest extends PipelineTestBase {
         env.VERSION = '0.1.0-SNAPSHOT'
         runStep('dockerBuildAll')
 
-        List<String> builds = shell.findAll { it.startsWith('docker build') }
+        List<String> builds = shell.findAll { it.contains('docker build --progress=plain') }
         assertEquals(6, builds.size())
         String booking = builds.find { it.contains('MODULE=booking-service') }
         assertTrue(booking.contains('-f docker/spring-service.Dockerfile'))
@@ -62,8 +62,8 @@ class StepsTest extends PipelineTestBase {
         assertTrue(booking.contains('--build-arg GIT_SHA=1a2b3c4'))
         assertTrue(booking.contains('--build-arg VERSION=0.1.0-SNAPSHOT'))
         assertTrue(booking.contains('-t localhost:8092/seatlock/booking-service:1a2b3c4'))
-        assertTrue(booking.endsWith(' .'))
-        assertTrue(builds.last().endsWith(' frontend'))
+        assertTrue(booking.contains("--build-arg PORT=8083 . 2>&1 | tee '"))     // context = the repository root
+        assertTrue(builds.last().contains(' frontend 2>&1 | tee '))
         // JenkinsPipelineUnit's withEnv puts a copy of env back into the binding afterwards: read it from there
         assertEquals(6, binding.getVariable('env').CI_IMAGES.split(',').length)
         assertTrue(shell.every { !it.contains('prune') })

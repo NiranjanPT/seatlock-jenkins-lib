@@ -8,10 +8,16 @@ import com.cloudbees.groovy.cps.NonCPS
  */
 class GitopsBump implements Serializable {
 
-    /** Only main deploys to dev: branch builds publish nothing, release tags go through the prod approval (P16) */
+    /** Only main deploys (dev at once, prod after the approval): branch builds publish nothing */
     @NonCPS
     static boolean shouldRun(String kind) {
         return kind == 'main'
+    }
+
+    /** The env variable names a bump sets: CI_GITOPS for dev (unchanged since P14), CI_GITOPS_<ENV> for the others */
+    @NonCPS
+    static String envPrefix(String environment) {
+        return environment == 'dev' ? 'CI_GITOPS' : "CI_GITOPS_${environment.toUpperCase()}".toString()
     }
 
     /** yq expression: the one key CI owns in values-<env>.yaml; the value comes from the TAG environment variable */

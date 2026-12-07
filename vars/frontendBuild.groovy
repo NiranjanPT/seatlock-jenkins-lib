@@ -9,7 +9,9 @@ def call() {
         docker.image(cfg.images.node).inside("-v ${cfg.volumes.npm}:/cache/npm") {
             dir('frontend') {
                 withEnv(['npm_config_cache=/cache/npm', 'CI=true']) {
-                    sh label: 'npm ci', script: 'npm ci --no-audit --no-fund'
+                    // More patient than npm's defaults (2 retries, 10-60 s): the registry was slow on some days
+                    sh label: 'npm ci', script: 'npm ci --no-audit --no-fund --fetch-retries=4 ' +
+                                                '--fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000'
                     sh label: 'lint (ESLint)', script: 'npm run lint'
                     sh label: 'format:check (Prettier)', script: 'npm run format:check'
                     sh label: 'typecheck (tsc)', script: 'npm run typecheck'

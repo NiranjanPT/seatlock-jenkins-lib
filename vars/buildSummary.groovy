@@ -33,20 +33,35 @@ def call() {
         md << "- frontend (`${env.SONAR_KEY_FRONTEND ?: '-'}`): ${env.SONAR_GATE_FRONTEND ?: 'not reached'}\n"
         md << "\n## OWASP Dependency-Check\n\n${dependencyCheckLine()}\n"
         md << "\n## Trivy (HIGH and CRITICAL per image; the gate fails on fixable CRITICAL)\n\n${env.CI_TRIVY ?: 'not run'}\n"
+        if (env.CI_WARNINGS) {
+            // Things that did not fail the build but must not go unnoticed (e.g. a scan against a cached database)
+            md << "\n## Warnings\n\n"
+            for (String w : env.CI_WARNINGS.split('\n')) {
+                md << "- ${w}\n"
+            }
+        }
         md << "\n## Images\n\n"
         if (env.CI_PUSHED) {
-            for (String ref : env.CI_PUSHED.split(',')) {
-                md << "- pushed `${ref}`\n"
+            for (String list : [env.CI_PUSHED, env.CI_PUSHED_ECR]) {
+                for (String ref : (list ?: '').split(',')) {
+                    if (ref) {
+                        md << "- pushed `${ref}`\n"
+                    }
+                }
             }
-            for (String d : (env.CI_DIGESTS ?: '').split(',')) {
-                if (d) {
-                    md << "- digest `${d}`\n"
+            for (String list : [env.CI_DIGESTS, env.CI_DIGESTS_ECR]) {
+                for (String d : (list ?: '').split(',')) {
+                    if (d) {
+                        md << "- digest `${d}`\n"
+                    }
                 }
             }
         } else {
             md << "${env.CI_IMAGES ? 'built and scanned, not pushed (' + env.CI_KIND + ' build)' : 'not built'}\n"
         }
         md << "\n## Deploy\n\n- dev (gitops): ${env.CI_GITOPS ?: 'not deployed (' + (env.CI_KIND ?: '?') + ' build or an earlier stage failed)'}\n"
+        // The prod approval comes after this summary (its own stage): its result is in the build description and Slack
+        md << "- prod: after the manual approval (stage \"Prod approval\", main only)\n"
         writeFile file: 'build-summary.md', text: md.toString()
         archiveArtifacts artifacts: 'build-summary.md', allowEmptyArchive: true
         echo md.toString()

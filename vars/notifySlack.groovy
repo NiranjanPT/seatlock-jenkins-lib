@@ -23,9 +23,11 @@ def call() {
         }
         // the moving tags (main-latest, a release version) say more in a chat line than the sha
         List<String> images = []
-        for (String ref : (env.CI_PUSHED ? env.CI_PUSHED.split(',') : [])) {
-            if (!ref.endsWith(":${env.GIT_SHA}")) {
-                images << ref
+        for (String list : [env.CI_PUSHED, env.CI_PUSHED_ECR]) {
+            for (String ref : (list ? list.split(',') : [])) {
+                if (!ref.endsWith(":${env.GIT_SHA}")) {
+                    images << ref
+                }
             }
         }
         String text = SlackMessage.text([
@@ -45,6 +47,7 @@ def call() {
             coverage    : env.CI_COVERAGE,
             images      : images,
             gitops      : env.CI_GITOPS,
+            warnings    : env.CI_WARNINGS,
         ])
         def response = slackSend(channel: cfg.slackChannel, color: SlackMessage.color(result), message: text, failOnError: false)
         // Slack's message timestamp is the proof of delivery (the step only logs an error when Slack refuses)

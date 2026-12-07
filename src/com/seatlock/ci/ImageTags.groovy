@@ -18,6 +18,15 @@ class ImageTags implements Serializable {
         return colon > slash ? ref.substring(0, colon) : ref
     }
 
+    /**
+     * The same repository in another registry: ("localhost:8092/seatlock/gateway", "123.dkr.ecr.r.amazonaws.com")
+     * -> "123.dkr.ecr.r.amazonaws.com/seatlock/gateway" (everything after the first "/" is kept)
+     */
+    @NonCPS
+    static String inRegistry(String repository, String registry) {
+        return "${registry}/${repository.substring(repository.indexOf('/') + 1)}".toString()
+    }
+
     /** "localhost:8092/seatlock/gateway:1a2b3c4" -> "gateway" */
     @NonCPS
     static String shortName(String ref) {

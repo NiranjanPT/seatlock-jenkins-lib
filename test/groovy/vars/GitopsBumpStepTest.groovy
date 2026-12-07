@@ -66,6 +66,28 @@ class GitopsBumpStepTest extends PipelineTestBase {
     }
 
     @Test
+    void prodBumpsValuesAwsAndKeepsTheDevOutputs() {
+        pushAnswers << [0, '']
+        env.CI_GITOPS = 'dev → `1a2b3c4`: seatlock-gitops <u|0000000>'
+        runStep('gitopsBump', [environment: 'prod'])
+
+        assertTrue(shell.contains("yq -i '.global.image.tag = strenv(TAG)' charts/seatlock/values-aws.yaml"))
+        assertTrue(files['/ws@tmp/gitops-commit-msg'].startsWith('chore(prod): seatlock 1a2b3c4'))
+        assertEquals('abc1234', env.CI_GITOPS_PROD_COMMIT)
+        assertEquals('https://github.com/NiranjanPT/seatlock-gitops/commit/abc1234', env.CI_GITOPS_PROD_URL)
+        assertTrue(env.CI_GITOPS_PROD.contains('prod → `1a2b3c4`'))
+        assertEquals('dev → `1a2b3c4`: seatlock-gitops <u|0000000>', env.CI_GITOPS)   // untouched
+        assertNull(env.CI_GITOPS_COMMIT)
+    }
+
+    @Test
+    void anUnknownEnvironmentIsRefused() {
+        Exception e = assertThrows(Exception) { runStep('gitopsBump', [environment: 'staging']) }
+        assertTrue(e.message.contains("unknown environment 'staging' (known: dev, prod)"))
+        assertTrue(shell.every { !it.contains('git clone') })
+    }
+
+    @Test
     void branchBuildsDoNotTouchGitops() {
         env.CI_KIND = 'branch'
         runStep('gitopsBump')
