@@ -36,6 +36,19 @@ class HelpersTest {
     }
 
     @Test
+    void pushOutputIsSummarisedPerLayer() {
+        String out = '''The push refers to repository [123.dkr.ecr.ap-southeast-2.amazonaws.com/seatlock/catalog-service]
+5f70bf18a086: Layer already exists
+1b2c3d4e5f60: Mounted from seatlock/auth-service
+2c3d4e5f6071: Mounted from seatlock/auth-service
+3d4e5f607182: Pushed
+1a2b3c4: digest: sha256:abc size: 2201'''
+        assertEquals('4 layers: 1 already present, 2 mounted from seatlock/auth-service, 1 uploaded', ImageTags.layerSummary(out))
+        assertEquals('0 layers: 0 already present, 0 mounted, 0 uploaded', ImageTags.layerSummary(null))
+        assertEquals([15, 30, 60, 120], ImageTags.PUSH_PAUSES_SECONDS)
+    }
+
+    @Test
     void downloadsRetryOnlyNetworkErrors() {
         assertTrue(Downloads.isNetworkError('ERROR: failed to solve: node:24: failed to resolve source metadata for docker.io/library/node'))
         assertTrue(Downloads.isNetworkError('net/http: TLS handshake timeout'))

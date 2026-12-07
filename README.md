@@ -5,7 +5,7 @@ The Jenkins Shared Library behind SeatLock's CI pipeline
 **`seatlock-lib`** (global library, configured as code in `seatlock/devtools/jenkins/casc/casc.yaml`).
 
 ```groovy
-@Library('seatlock-lib@v1.2.0') _   // always a tag: a library change never reaches main unannounced
+@Library('seatlock-lib@v1.2.1') _   // always a tag: a library change never reaches main unannounced
 ```
 
 ## Why a separate repository
@@ -39,7 +39,7 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 | `publishMaven()` | Publish Maven | `mvn deploy -DskipTests -DskipITs` to Nexus (tests already passed in the same build; Failsafe 3.6.x needs `-DskipITs`, it ignores `-DskipTests`). |
 | `dockerBuildAll()` | Docker build | Five services from `docker/spring-service.Dockerfile` + the frontend, `:<sha>`, OCI labels. A build that failed **on the network** (base-image pull, registry 5xx, rate limit: `Downloads.isNetworkError`) is tried once more; a compile error is not. |
 | `trivyScan()` | Trivy | Per image, **without the docker socket** (`docker save` → tarball): reports HIGH+CRITICAL, fails on **CRITICAL with a fix**. DB download: 2 attempts × 10 min; if both fail, the cached DBs are used when both are < 48 h old (`DownloadedAt`, **warning** in summary + Slack), otherwise the stage fails. |
-| `dockerPush()` / `dockerPush(registry: 'ecr')` | Push images | Login into a throwaway `DOCKER_CONFIG` (Nexus: `nexus-deploy`; ECR: `aws ecr get-login-password` with the Secret-text keys `aws-access-key-id` / `aws-secret-access-key`), push all tags (3 attempts each), record digests. ECR gets the same images re-tagged (`CI_PUSHED_ECR`). |
+| `dockerPush()` / `dockerPush(registry: 'ecr')` | Push images | Login into a throwaway `DOCKER_CONFIG` (Nexus: `nexus-deploy`; ECR: `aws ecr get-login-password` with the Secret-text keys `aws-access-key-id` / `aws-secret-access-key`), push all tags strictly one after another (5 attempts each, pauses 15/30/60/120 s), log per layer what was already present, mounted from a sibling repository (ECR blob mounting) or uploaded, record digests. ECR gets the same images re-tagged (`CI_PUSHED_ECR`). |
 | `gitopsBump()` / `gitopsBump(environment: 'prod')` | Deploy dev (gitops) / prodApproval | Main only: clones `seatlock-gitops` with `github-gitops-push` (token via `GIT_ASKPASS`, never in a URL or the log), sets `.global.image.tag` in the environment's values file (`values-dev.yaml`, `values-aws.yaml`) to the sha with yq (the key must exist), commits `chore(<env>): seatlock <sha>` and pushes; no commit if unchanged; a push rejected because main moved on is retried (fetch, reset, re-apply) up to 3 times. ArgoCD rolls the commit out. |
 | `prodApproval()` | Prod approval (`agent none`) | Main only: `input` "Promote <sha> to prod?" inside `timeout(15 min)`, only the approvers may answer; the outcome (approved / rejected by whom / no answer) is recorded and sent to Slack, the build stays green; an aborted build stays aborted. **"Approved" deploys** (since P16), on an executor taken only then: `ecrPromote()` + `gitopsBump(environment: 'prod')`. Git only: a stopped EC2 instance does not fail the build, ArgoCD syncs when it starts. A failure after an approval fails the build and says so in Slack. |
 | `ecrPromote()` | (prodApproval) | Adds `prod-<sha>` to the six images in ECR by re-putting the manifest (no layer transfer, same digest). Marks what was promoted, and the ECR lifecycle keeps the last 5 `prod-*` images however many unapproved builds follow. |

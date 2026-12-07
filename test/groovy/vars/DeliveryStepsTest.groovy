@@ -162,10 +162,16 @@ class DeliveryStepsTest extends PipelineTestBase {
 
     // ------------------------------------------------------------------------------------------------ ECR
 
+    /** The `docker push <ref>` scripts, in order (bash wrapper and tee stripped) */
+    private List<String> pushes() {
+        return shell.findAll { it.contains('docker push ') }.collect { (it =~ /docker push (\S+)/)[0][1] as String }
+    }
+
     @Test
     void dockerPushToEcrUsesTheAwsKeysAndKeepsTheNexusOutputs() {
         env.CI_PUSHED = 'nexus-refs'
         stdout['RepoDigests'] = "${ECR}/seatlock/gateway@sha256:abc\n"
+        files['/ws@tmp/docker-push.log'] = 'a1: Layer already exists\nb2: Mounted from seatlock/auth-service\nc3: Pushed\n'
         runStep('dockerPush', [registry: 'ecr'])
 
         String login = shell.find { it.contains('docker login') }
@@ -174,31 +180,41 @@ class DeliveryStepsTest extends PipelineTestBase {
         assertEquals(['aws-access-key-id', 'aws-secret-access-key'],
                      callsOf('string').collect { (it.args[0] as Map).credentialsId })
         assertTrue(shell.contains("docker tag localhost:8092/seatlock/gateway:1a2b3c4 ${ECR}/seatlock/gateway:main-latest".toString()))
-        assertTrue(shell.contains("docker push --quiet ${ECR}/seatlock/frontend:1a2b3c4".toString()))
+        // strictly one after another: each image with all its tags, then the next image
+        assertEquals(["${ECR}/seatlock/gateway:1a2b3c4", "${ECR}/seatlock/gateway:main-latest",
+                      "${ECR}/seatlock/frontend:1a2b3c4", "${ECR}/seatlock/frontend:main-latest"]*.toString(), pushes())
         assertEquals(4, env.CI_PUSHED_ECR.split(',').length)
         assertTrue(env.CI_PUSHED_ECR.split(',').every { it.startsWith("${ECR}/seatlock/") })
         assertEquals('nexus-refs', env.CI_PUSHED)                                 // the Nexus push is not overwritten
         assertTrue(shell.any { it.contains("grep -F '${ECR}/seatlock/gateway@'") }) // this registry's digest only
         assertTrue(shell.any { it.startsWith("docker logout ${ECR}") })
+        // what each push had to do, per layer
+        List<String> echoes = callsOf('echo').collect { it.args[0].toString() }
+        assertTrue(echoes.any { it.contains("docker push ${ECR}/seatlock/gateway:1a2b3c4: 3 layers: 1 already present, " +
+                                            '1 mounted from seatlock/auth-service, 1 uploaded') })
     }
 
     @Test
-    void aFlakyPushIsRetriedAndNexusStaysTheDefault() {
-        int pushes = 0
-        // only the first attempt fails
-        helper.registerAllowedMethod('sh', [Map]) { Map m ->
-            String s = m.script.toString()
-            if (s == 'docker push --quiet localhost:8092/seatlock/gateway:1a2b3c4' && pushes++ == 0) {
-                shell << s
-                throw new Exception('received unexpected HTTP status: 502 Bad Gateway')
-            }
-            answer(s, m)
-        }
+    void aFlakyPushIsRetriedWithGrowingPausesAndNexusStaysTheDefault() {
+        statuses['docker push localhost:8092/seatlock/gateway:1a2b3c4'] = [1, 1, 0]   // 2 failures, then it works
         runStep('dockerPush')
-        assertEquals(2, shell.count { it == 'docker push --quiet localhost:8092/seatlock/gateway:1a2b3c4' })
+
+        assertEquals(3, pushes().count { it == 'localhost:8092/seatlock/gateway:1a2b3c4' })
+        assertEquals([15, 30], callsOf('sleep').collect { (it.args[0] as Map).time })
         assertTrue(shell.find { it.contains('docker login') }.contains('docker login localhost:8092 --username "$NEXUS_USER"'))
         assertEquals(4, env.CI_PUSHED.split(',').length)
         assertNull(env.CI_PUSHED_ECR)
+    }
+
+    @Test
+    void aPushThatFailsFiveTimesFailsTheStage() {
+        statuses['docker push localhost:8092/seatlock/gateway:1a2b3c4'] = [1, 1, 1, 1, 1]
+        Exception e = assertThrows(Exception) { runStep('dockerPush') }
+        assertTrue(e.message.contains('docker push localhost:8092/seatlock/gateway:1a2b3c4 failed 5 times'))
+        assertEquals(5, pushes().count { it == 'localhost:8092/seatlock/gateway:1a2b3c4' })
+        assertEquals([15, 30, 60, 120], callsOf('sleep').collect { (it.args[0] as Map).time })
+        assertTrue(pushes().every { it.contains('gateway') })                     // nothing after the failed image
+        assertTrue(shell.any { it.startsWith('docker logout localhost:8092') })  // logged out anyway
     }
 
     @Test

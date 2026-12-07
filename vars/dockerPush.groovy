@@ -11,8 +11,14 @@ import com.seatlock.ci.ImageTags
  *                                   (a 12-hour token, piped to docker login; the keys only live in this step's env)
  *
  * The images are the ones dockerBuildAll built (env.CI_IMAGES) and Trivy scanned: for ECR they are only re-tagged
- * (<ecr>/seatlock/<name>:<tag>), so both registries hold the same image IDs. Each push is tried up to 3 times
- * (registries and the network fail now and then; a push is idempotent).
+ * (<ecr>/seatlock/<name>:<tag>), so both registries hold the same image IDs.
+ *
+ * Pushes run strictly one after another (one image, one tag at a time; the daemon's max-concurrent-uploads limits
+ * the layers within a push). Each push is tried up to 5 times with growing pauses (15, 30, 60, 120 s): build #17's
+ * gateway push to ECR failed 3 times on a slow uplink (timeout, then connection resets on different layers), and
+ * a retried push resumes cheaply because the layers that made it are "already present". Every push logs, per layer,
+ * whether it was already there, mounted from a sibling repository (ECR blob mounting: the Spring images share their
+ * JRE layers) or uploaded.
  * Sets env.CI_PUSHED / env.CI_DIGESTS (Nexus) or env.CI_PUSHED_ECR / env.CI_DIGESTS_ECR (ECR).
  */
 def call(Map args = [:]) {
@@ -51,9 +57,7 @@ def call(Map args = [:]) {
                             if (target != ref) {
                                 sh "docker tag ${ref} ${target}"
                             }
-                            retry(3) {
-                                sh label: "docker push ${target}", script: "docker push --quiet ${target}"
-                            }
+                            pushWithRetries(target)
                             pushed << target
                         }
                         // The digest this registry stored (RepoDigests has one entry per registry the image is in)
@@ -71,5 +75,27 @@ def call(Map args = [:]) {
         String suffix = ecr ? '_ECR' : ''
         env[('CI_PUSHED' + suffix)] = pushed.join(',')
         env[('CI_DIGESTS' + suffix)] = digests.join(',')
+    }
+}
+
+/** One `docker push`, up to PUSH_ATTEMPTS times; the per-layer outcome of the successful attempt is logged */
+private void pushWithRetries(String target) {
+    List<Integer> pauses = ImageTags.PUSH_PAUSES_SECONDS
+    int attempts = pauses.size() + 1
+    String log = "${pwd(tmp: true)}/docker-push.log"
+    for (int attempt = 1; attempt <= attempts; attempt++) {
+        int status = sh(label: "docker push ${target}${attempt > 1 ? " (attempt ${attempt}/${attempts})" : ''}",
+                        returnStatus: true,
+                        script: "#!/bin/bash\nset -o pipefail\ndocker push ${target} 2>&1 | grep -v -E 'Preparing|Waiting' | tee '${log}'")
+        if (status == 0) {
+            echo "docker push ${target}: ${ImageTags.layerSummary(readFile(log))}"
+            return
+        }
+        if (attempt == attempts) {
+            error("docker push ${target} failed ${attempts} times")
+        }
+        int pause = pauses[attempt - 1]
+        echo "docker push ${target} failed (attempt ${attempt}/${attempts}), next attempt in ${pause} s"
+        sleep(time: pause, unit: 'SECONDS')
     }
 }
