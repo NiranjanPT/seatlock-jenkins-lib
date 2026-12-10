@@ -243,6 +243,22 @@ class DeliveryStepsTest extends PipelineTestBase {
         String rm = shell.find { it.startsWith('docker image rm') }
         assertTrue(rm.contains('localhost:8092/seatlock/gateway:main-latest'))
         assertTrue(rm.contains("${ECR}/seatlock/gateway:main-latest"))
+        assertTrue(shell.every { !it.contains('prune') })
+    }
+
+    @Test
+    void dockerCleanupRemovesTheEcrTagsOfAFailedPushToo() {
+        // build #19: gateway pushed, the next push failed, so CI_PUSHED_ECR was never set
+        statuses["docker push ${ECR}/seatlock/frontend:1a2b3c4".toString()] = [1, 1, 1, 1, 1]
+        assertThrows(Exception) { runStep('dockerPush', [registry: 'ecr']) }
+        assertNull(env.CI_PUSHED_ECR)
+        assertTrue(shell.any { it == "docker tag localhost:8092/seatlock/frontend:1a2b3c4 ${ECR}/seatlock/frontend:1a2b3c4".toString() })
+
+        runStep('dockerCleanup')
+        String rm = shell.find { it.startsWith('docker image rm') }
+        ["${ECR}/seatlock/gateway:1a2b3c4", "${ECR}/seatlock/gateway:main-latest",
+         "${ECR}/seatlock/frontend:1a2b3c4", "${ECR}/seatlock/frontend:main-latest",
+         'localhost:8092/seatlock/frontend:main-latest'].each { assertTrue(rm.contains(it.toString()), it.toString()) }
     }
 
     // ------------------------------------------------------------------------------------------------ docker build

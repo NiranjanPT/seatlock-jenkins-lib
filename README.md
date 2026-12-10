@@ -5,7 +5,7 @@ The Jenkins Shared Library behind SeatLock's CI pipeline
 **`seatlock-lib`** (global library, configured as code in `seatlock/devtools/jenkins/casc/casc.yaml`).
 
 ```groovy
-@Library('seatlock-lib@v1.2.1') _   // always a tag: a library change never reaches main unannounced
+@Library('seatlock-lib@v1.2.2') _   // always a tag: a library change never reaches main unannounced
 ```
 
 ## Why a separate repository
@@ -47,7 +47,7 @@ Every step wraps its body in `ciStep`, which records the stage's time and, on an
 | `ciReports()` | post | JUnit (backend/frontend counts), coverage (JaCoCo + Cobertura), Dependency-Check publisher, archives. |
 | `buildSummary()` | post | `build-summary.md`: stage times, tests, coverage, gates, Dependency-Check (flagged "not trustworthy" if its stage failed), Trivy, warnings, images (Nexus + ECR), the dev deployment (gitops commit). |
 | `notifySlack()` | post | `#seatlock-ci` on failure, unstable and back-to-normal (any branch) and on success of main/tags; a `Deploy:` line links the gitops commit, a `:warning:` line lists the warnings. |
-| `dockerCleanup()` | post | Removes this build's local image tags (Nexus and ECR names) **by exact name** (never a prune: the daemon is shared). |
+| `dockerCleanup()` | post | Removes this build's local image tags (Nexus and ECR names) **by exact name** (never a prune: the daemon is shared). The ECR names come from the config, so a failed or aborted ECR push leaves none behind. |
 
 ## Rules the steps follow
 - No secret in code: credentials only by ID (`nexus-deploy`, `nvd-api-key`, `sonar-token`, `slack-token`,
